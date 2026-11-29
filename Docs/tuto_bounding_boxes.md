@@ -4,6 +4,9 @@ A significant factor in the problem of enabling autonomous vehicles to understan
 
 Objects within the CARLA simulation all have a bounding box and the CARLA Python API provides functions to access the bounding box of each object. This tutorial shows how to access bounding boxes and then project them into the camera plane.
 
+![bbox_overview](img/tuto_bounding_boxes/bbox_overview.webp)
+<div class="img-caption">What this tutorial draws, seen from a camera on an autopilot vehicle: the 3D boxes of the other vehicles (blue) and of the traffic lights (orange) and traffic signs (cyan) within 50 m ahead, projected into the image.</div>
+
 - [__Set up the simulator__](#set-up-the-simulator)
 - [__Geometric transformations__](#geometric-transformations)
 - [__Bounding boxes__](#bounding-boxes_1)
@@ -15,6 +18,11 @@ Objects within the CARLA simulation all have a bounding box and the CARLA Python
 
 ---
 ## Set up the simulator
+
+!!! agent "Agentic CARLA"
+    *"Spawn a camera on the ego and save its images with the 2D bounding boxes of the vehicles around it."*
+
+    Skills: `bounding-boxes`, `create-sensor`. [Set up Agentic CARLA](agent_skills.md#set-up-agentic-carla).
 
 Let's lay down the standard CARLA boilerplate code, set up the client and world objects, spawn a vehicle and attach a camera to it:
 
@@ -369,27 +377,12 @@ while True:
 
                 if forward_vec.dot(ray) > 1:
                     verts = [v for v in bb.get_world_vertices(npc.get_transform())]
-                    x_max = -10000
-                    x_min = 10000
-                    y_max = -10000
-                    y_min = 10000
-
-                    for vert in verts:
-                        p = get_image_point(vert, K, world_2_camera)
-                        if p is None:
-                            continue
-                        # Find the rightmost vertex
-                        if p[0] > x_max:
-                            x_max = p[0]
-                        # Find the leftmost vertex
-                        if p[0] < x_min:
-                            x_min = p[0]
-                        # Find the highest vertex
-                        if p[1] > y_max:
-                            y_max = p[1]
-                        # Find the lowest  vertex
-                        if p[1] < y_min:
-                            y_min = p[1]
+                    pixels = [get_image_point(vert, K, world_2_camera) for vert in verts]
+                    visible = [p for p in pixels if p is not None]
+                    if not visible:
+                        continue
+                    x_min, y_min = np.min(visible, axis=0)
+                    x_max, y_max = np.max(visible, axis=0)
 
                     cv2.line(img, (int(x_min),int(y_min)), (int(x_max),int(y_min)), colour, 1)
                     cv2.line(img, (int(x_min),int(y_max)), (int(x_max),int(y_max)), colour, 1)
@@ -450,23 +443,13 @@ while True:
                 ray = npc.get_transform().location - vehicle.get_transform().location
                 if forward_vec.dot(ray) > 1:
                     verts = [v for v in bb.get_world_vertices(npc.get_transform())]
-                    x_max = -10000
-                    x_min = 10000
-                    y_max = -10000
-                    y_min = 10000
-                    for vert in verts:
-                        p = get_image_point(vert, K, world_2_camera)
-                        if p is None:
-                            continue
-                        if p[0] > x_max:
-                            x_max = p[0]
-                        if p[0] < x_min:
-                            x_min = p[0]
-                        if p[1] > y_max:
-                            y_max = p[1]
-                        if p[1] < y_min:
-                            y_min = p[1]
-        
+                    pixels = [get_image_point(vert, K, world_2_camera) for vert in verts]
+                    visible = [p for p in pixels if p is not None]
+                    if not visible:
+                        continue
+                    x_min, y_min = np.min(visible, axis=0)
+                    x_max, y_max = np.max(visible, axis=0)
+
                     # Add the object to the frame (ensure it is inside the image)
                     if x_min > 0 and x_max < image_w and y_min > 0 and y_max < image_h: 
                         writer.addObject('vehicle', x_min, y_min, x_max, y_max)

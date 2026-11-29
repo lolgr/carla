@@ -26,14 +26,6 @@
 			"Enabled": true
 		},
 		{
-			"Name": "ProjectAirSim",
-			"Enabled": true
-		},
-		{
-			"Name": "CarlaProjectAirSim",
-			"Enabled": true
-		},
-		{
 			"Name": "RenderDocPlugin",
 			"Enabled": true
 		},
@@ -102,8 +94,18 @@
 			"Enabled": true
 		},
 		{
-			"Name": "MediaIOFramework",
-			"Enabled": false
+			"Name": "ModelContextProtocol",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
+		},
+		{
+			"Name": "EditorToolset",
+			"Enabled": true,
+			"TargetAllowList": [
+				"Editor"
+			]
 		}
 	],
 	"TargetPlatforms": [

@@ -103,7 +103,9 @@ normalized = (R + G * 256 + B * 256 * 256) / (256 * 256 * 256 - 1)
 in_meters = 1000 * normalized
 ```
 
-Save the output [carla.Image](python_api.md#carla.Image) to disk with a [carla.ColorConverter](python_api.md#carla.ColorConverter), which turns the distance stored in the RGB channels into a `[0, 1]` float and then into grayscale. Two converters give a depth view, `Depth` and `LogarithmicDepth`; both are millimetric, and the logarithmic one reads better for close objects.
+For metric measurements, decode the original RGB channels as above or save the packed image losslessly with `carla.ColorConverter.Raw`. The 24-bit encoding has a step of about 0.06 mm over 1000 m. This is the encoding resolution, not a guarantee of camera accuracy.
+
+For visualization, `carla.ColorConverter.Depth` produces 8-bit linear grayscale (about 3.92 m per gray level over 1000 m). `LogarithmicDepth` devotes more gray levels to nearby surfaces. Both conversions discard the original packed depth values.
 
 ```py
 raw_image.save_to_disk("path/to/save/converted/image", carla.ColorConverter.Depth)
@@ -158,7 +160,7 @@ raw_image.save_to_disk("path/to/save/converted/image", carla.ColorConverter.Dept
 ## GNSS sensor
 
 * __Blueprint:__ sensor.other.gnss
-* __Output:__ [carla.GNSSMeasurement](python_api.md#carla.GnssMeasurement) per step (unless `sensor_tick` says otherwise).
+* __Output:__ [carla.GnssMeasurement](python_api.md#carla.GnssMeasurement) per step (unless `sensor_tick` says otherwise).
 
 Reports current [gnss position](https://www.gsa.europa.eu/european-gnss/what-gnss) of its parent object. This is calculated by adding the metric position to an initial geo reference location defined within the OpenDRIVE map definition.
 
@@ -304,6 +306,8 @@ For a better realism, points in the cloud can be dropped off. This is an easy wa
 
 Additionally, the `noise_stddev` attribute makes for a noise model to simulate unexpected deviations that appear in real-life sensors. For positive values, each point is randomly perturbed along the vector of the laser ray. The result is a LIDAR sensor with perfect angular positioning, but noisy distance measurement.
 
+While no client listens to it, it is not enabled for ROS 2 and it saves no data to disk, the LIDAR skips its ray casts. After a late `listen()` it delivers data from the next tick with the scan angle where it would have been. The noise and drop-off of a frame depend only on `noise_seed` and the frame number, so a LIDAR listened to late delivers the same data as one listened to from the start.
+
 The rotation of the LIDAR can be tuned to cover a specific angle on every simulation step (using a [fixed time-step](core_synchrony.md)). For example, to rotate once per step (full circle output, as in the picture below), the rotation frequency and the simulated FPS should be equal. <br> __1.__ Set the sensor's frequency `sensors_bp['lidar'][0].set_attribute('rotation_frequency','10')`. <br> __2.__ Run the simulation using `python3 PythonAPI/util/config.py --fps 10`.
 
 ![LidarPointCloud](img/ref_sensors/sensor_lidar_bev.webp)
@@ -331,6 +335,9 @@ The rotation of the LIDAR can be tuned to cover a specific angle on every simula
 | `sensor_tick`      | float  | 0.0   | Simulation seconds between sensor captures (ticks). |
 | `noise_stddev`     | float  | 0.0   | Standard deviation of the noise model to disturb each point along the vector of its raycast. |
 | `noise_seed`       | int    | 0     | Seed of the random generator behind the drop-off and the noise. Set it to make a run reproducible. |
+| `azimuth_direction` | str   | counterclockwise | Direction, seen from above, in which the `azimuth` field of the ROS 2 extended (Autoware XYZIRCAEDT) point cloud grows: `counterclockwise` or `clockwise`. Zero is the sensor's forward axis. All LiDAR blueprints accept these three attributes. |
+| `azimuth_range_start` | float | -180.0 | Start, in degrees, of the interval that `azimuth` is reported in. |
+| `azimuth_range_end` | float | 180.0 | End, in degrees, of that interval. It must be 360 degrees after `azimuth_range_start`, otherwise both keep their defaults. The defaults give `atan2(y, x)` in the ROS frame. Autoware's LiDAR drivers report `clockwise` in [0, 360). |
 
 
 
@@ -355,9 +362,6 @@ The rotation of the LIDAR can be tuned to cover a specific angle on every simula
 
 * __Blueprint:__ sensor.lidar.hss_lidar
 * __Output:__ [carla.LidarMeasurement](python_api.md#carla.LidarMeasurement) per step (unless `sensor_tick` says otherwise).
-
-!!! Warning
-    __TODO: this section needs a capture.__ The fixed scan pattern looks nothing like the rotating LiDAR's, and both of that sensor's images are on this page while this one has none.
 
 This sensor simulates a Hybrid Solid-State LiDAR implemented using
 ray-casting. The default parameters are based on the Hesai AT128
@@ -392,6 +396,11 @@ Two independent drop-off mechanisms simulate point loss:
 The `noise_stddev` attribute applies per-ray Gaussian noise along the laser
 direction, leaving angular position unaffected.
 
+While no client listens to it, it is not enabled for ROS 2 and it saves no
+data to disk, the sensor skips its ray casts. Its noise and drop-off depend
+only on `noise_seed` and the frame number, so a sensor listened to late
+delivers the same data as one listened to from the start.
+
 ![HSSLidarOnCamera](img/ref_sensors/sensor_hss_lidar_on_camera.webp)
 <div class="img-caption">One HSS LiDAR scan projected on the RGB image, coloured by range (128 channels, 120&deg; horizontal field of view).</div>
 
@@ -416,6 +425,9 @@ direction, leaving angular position unaffected.
 | `noise_stddev` | float | 0.0 | Stddev of per-point Gaussian distance noise. |
 | `noise_seed` | int | 0 | Seed for the per-sensor random engine. |
 | `sensor_tick` | float | 0.0 | Simulated seconds between captures. 0 means every tick. |
+| `azimuth_direction` | str | counterclockwise | Same as for `sensor.lidar.ray_cast`. Applies to ROS 2 layouts with an `azimuth` field; this sensor's current ROS 2 layout has none, so it is accepted for consistency and has no effect yet. |
+| `azimuth_range_start` | float | -180.0 | Same as for `sensor.lidar.ray_cast` (see `azimuth_direction`). |
+| `azimuth_range_end` | float | 180.0 | Same as for `sensor.lidar.ray_cast` (see `azimuth_direction`). |
 
 #### Output attributes
 
@@ -482,6 +494,8 @@ This raw data provided by the radar sensor can be easily converted to a format m
 points = np.frombuffer(radar_data.raw_data, dtype=np.dtype('f4'))
 points = np.reshape(points, (len(radar_data), 4))
 ```
+
+While no client listens to it, it is not enabled for ROS 2 and nothing in the editor reads it, the radar skips its ray casts. Its random ray directions depend only on the frame number, so after a late `listen()` it delivers the same data as a radar listened to from the start.
 
 The provided script `manual_control.py` uses this sensor to show the points being detected and paint them white when static, red when moving towards the object and blue when moving away:
 
@@ -550,7 +564,7 @@ A value of 1.5 means that we want the sensor to capture data each second and a h
 | `sensor_tick` | float | 0.0 | Simulation seconds between captures. `0.0` captures every step. |
 | `enable_postprocess_effects` | bool | True | Apply the post-process chain. With it off the camera returns the raw scene color. |
 | `post_process_profile` | str | (empty) | Camera preset to load, a JSON file in `Content/Carla/Config/PostProcess/` on the server: `AutomotiveHDR`, `AutomotiveHDRClean`, `WideHDR8MP`, `LegacyCCD`, `LogHDR`, `Smartphone`, `Cinematic`, `GoPro`, `Dashcam` or your own. Empty (or `Default`) uses the sensor default, console variable `carla.PostProcess.Profile` (`AutomotiveHDR` unless changed). The spectator view uses its own profile, `carla.PostProcess.ViewportProfile` (`Cinematic`). |
-| `use_ray_tracing` | bool | True | Render this camera with hardware ray tracing (Lumen HW ray tracing, ray-traced shadows). Set it to `False` to save the per-camera VRAM cost on sensors that do not need it. The console variable `carla.Camera.UseRayTracing` forces it on or off globally, overriding the attribute. |
+| `use_ray_tracing` | bool | True | Let this camera use the hardware ray tracing effects the project enables (see [Ray tracing defaults](core_rendering.md#ray-tracing-defaults); by default Lumen traces in software and shadows come from virtual shadow maps). Set it to `False` to save the per-camera VRAM cost on sensors that do not need it. The console variable `carla.Camera.UseRayTracing` forces it on or off globally, overriding the attribute. |
 | `enable_dlss` | bool | False | Enable NVIDIA DLSS Super Resolution: the image renders internally at `dlss_screen_percentage` of the output resolution and is reconstructed to full size, keeping its `image_size_x`&times;`image_size_y` output. Requires `enable_postprocess_effects=True`, and falls back to a bilinear upscale on non-NVIDIA hardware. Not for ground-truth cameras: reconstructed pixels corrupt label and depth maps. |
 | `dlss_screen_percentage` | float | 50.0 | Internal rendering resolution as a percentage of the output, when `enable_dlss` is on. Clamped to [25.0, 100.0]. `50.0` renders a quarter of the pixels (DLSS "Performance"), `33.0` about one ninth ("Ultra Performance"). |
 
@@ -590,7 +604,25 @@ where the camera otherwise keeps motion blur off.
 | `carla.Camera.FNumber` | `2.0` | Lens f-number used to turn the auto exposure into an exposure time. |
 | `carla.Camera.MinExposureMs` | `0.05` | Shortest exposure time in milliseconds. |
 | `carla.Camera.MaxExposureMs` | `20` | Longest exposure time in milliseconds. |
-| `carla.Camera.ExposureLog` | `0` | `1` logs each capture's exposure, exposure time and motion blur amount. |
+| `carla.Camera.ExposureLog` | `0` | `1` logs each capture's exposure, exposure time and motion blur amount, and its EV100 and bloom. |
+
+#### Exposure-linked bloom
+
+A camera's glare comes from light much brighter than what its exposure maps to white. By day the exposure is short
+and almost nothing gets there but the sun; at night it is long, and street lamps, headlights and lit windows flare.
+CARLA's lamps and emissive materials keep the same brightness by day and by night, so the RGB camera scales the bloom
+and lens flare of its post-process profile with its own exposure: the profile's full value at night (EV100 at or
+below `carla.Camera.BloomNightEV100`), `carla.Camera.BloomDayScale` of it in daylight (EV100 at or above
+`carla.Camera.BloomDayEV100`), and a smooth blend at dusk, in tunnels or under heavy cloud. In Town10HD_Opt a camera
+meters about EV100 10 to 11 at `ClearNoon` and about 4 at `ClearNight`. A bloom or lens flare intensity set through
+the profile or the `bloom_intensity` attribute is the night value the scale starts from.
+
+| Console variable | Default | Description |
+| --- | --- | --- |
+| `carla.Camera.ExposureBloom` | `1` | `1` scales the bloom and lens flare with the exposure; `0` leaves those of the post-process profile as they are. |
+| `carla.Camera.BloomDayScale` | `0.25` | Fraction of the profile's bloom and lens flare kept in daylight. |
+| `carla.Camera.BloomNightEV100` | `5` | EV100 at or below which the full bloom is used. |
+| `carla.Camera.BloomDayEV100` | `10` | EV100 at or above which only `BloomDayScale` of it is used. |
 
 #### Auto exposure of a new camera
 
@@ -622,8 +654,8 @@ sky every time a client respawns a camera, e.g. `manual_control.py` changing the
 * __Blueprints:__ sensor.camera.rgb_fisheye, sensor.camera.depth_fisheye, sensor.camera.semantic_segmentation_fisheye, sensor.camera.instance_segmentation_fisheye
 * __Output:__ the same data as the pinhole camera each one mirrors — [carla.Image](python_api.md#carla.Image) per step (unless `sensor_tick` says otherwise).
 
-!!! Warning
-    __TODO: this section needs a capture.__ The distortion is the point of these cameras and there is no picture of it. One image per lens model, or one per variant beside its pinhole counterpart.
+!!! note "Two kinds of fisheye camera"
+    CARLA has two ways to get a fisheye image. These four `*_fisheye` cameras are the __older, raster__ ones: they resample a cube-map render through the lens model and run at raster speed. The [ray-traced lens camera](#ray-traced-lens-camera) family (`sensor.camera.rt_lens`, `rt_lens_distance`, `rt_lens_instance`) is the __newer__ one: it path-traces the scene and sends its rays through the lens itself, so the projection is exact, at a much higher GPU and memory cost. Pick `rt_lens` for exact lens geometry and photoreal images; pick these for speed.
 
 Wide-angle versions of the four raster cameras. The scene is rendered into six cube faces and resampled through the chosen lens model, so a field of view past 180&deg; is possible without the stretching a single pinhole render suffers towards its borders. The depth and segmentation variants are distorted the same way as the RGB one, so their pixels stay aligned with it.
 
@@ -670,12 +702,11 @@ See `PythonAPI/examples/manual_control_fisheye.py` for a working rig.
 * __Blueprint:__ sensor.camera.rt_lens
 * __Output:__ [carla.Image](python_api.md#carla.Image) per step (unless `sensor_tick` says otherwise).
 
-!!! Warning
-    __TODO: this section needs a capture.__ Nothing on the page shows what the path-traced lens looks like, or how the lens models differ from the raster cameras.
-
 The ray-traced lens camera renders the scene with Unreal Engine's __path tracer__ and generates its primary rays directly through a configurable physical lens model. Where the RGB camera approximates lens distortion as a post-process on a pinhole render, `sensor.camera.rt_lens` distorts the rays themselves, so wide-angle and fisheye projections are geometrically exact, with no resolution loss towards the image borders and no missing field of view.
 
 The sensor requires hardware ray tracing (an NVIDIA RTX-class GPU under Vulkan); unlike the other cameras it has no rasterized fallback, so `use_ray_tracing` cannot be disabled for it.
+
+__Video memory.__ The path tracer is by far the most memory-hungry sensor in CARLA, and the cost is dominated by the camera rather than by the scene: the first `rt_lens` camera allocates gigabytes of path-tracing and denoiser buffers, which are then pooled and reused, so further cameras are nearly free. Budget for that first one. If it does not fit, the allocation fails inside the renderer and the server dies with a Vulkan `Out Of Memory` fatal error, which the client sees as a time-out. Lower the camera settings, or on a smaller card reduce the ray-tracing and Nanite pool sizes in `Unreal/CarlaUnreal/Config/DefaultEngine.ini`.
 
 __Lens models.__ The `camera_model` attribute selects the radial projection:
 
@@ -693,7 +724,7 @@ __Lens models.__ The `camera_model` attribute selects the radial projection:
 
 If `fx` is left at `0.0`, the focal length is derived automatically so that the requested `fov` spans the image width through the selected projection. An explicit calibration (`fx` > 0, in normalized units where the image half-width is 0.5) always wins over `fov`. `camera_model=ftheta` and `camera_model=lut` need an explicit `fx` (their coefficients are defined against a pixel-space radius, not the normalized one the other models use); if left at `0.0` the sensor logs a warning and falls back to `fx=1.0` (coefficients then act in units of the full image width). Measured against an NVIDIA rig calibration, `ftheta` reprojects with a median error of about 1 pixel.
 
-__Denoising and convergence.__ The path tracer accumulates one batch of `samples_per_pixel` samples per simulation tick and denoises with NVIDIA DLSS Ray Reconstruction (the engine default, `r.PathTracing.Denoiser.Name=DLSSRR`). A static camera converges over successive ticks; a moving camera relies on the denoiser every frame. Low sample counts (`samples_per_pixel` of 4&ndash;16) with the denoiser enabled are the intended real-time operating point; high sample counts approach ground-truth path tracing at a heavy cost per frame. `samples_per_pixel` is clamped to the console variable `r.PathTracing.MaxFramePassCount` (see [Ray-traced lens tuning](core_rendering.md#ray-traced-lens-tuning)), with a warning logged when it clamps: a sensor asking for more samples than the engine can run in one frame can never finish (and denoise) within its tick, and would deliver a partially accumulated — and therefore noisier — image every frame instead of a smaller, fully converged one. Measured on car pixels at 1080p, noise (in 8-bit levels) falls from about 5.7 at 8 samples/pixel to 3.7 at 64, at roughly 54, 54, 74 and 116 ms per tick for 8/16/32/64 samples/pixel respectively (color + instance sensors together); requesting a count above the pass cap measured about four times noisier than the same count kept under the cap.
+__Denoising and convergence.__ The path tracer accumulates one batch of `samples_per_pixel` samples per simulation tick and denoises with NVIDIA DLSS Ray Reconstruction (the engine default, `r.PathTracing.Denoiser.Name=DLSSRR`). A static camera converges over successive ticks; a moving camera relies on the denoiser every frame. Low sample counts (`samples_per_pixel` of 4&ndash;16) with the denoiser enabled are the intended real-time operating point; high sample counts approach ground-truth path tracing at a heavy cost per frame. `samples_per_pixel` is clamped to the console variable `r.PathTracing.MaxFramePassCount` (see [Ray-traced lens tuning](core_rt_lens.md#tuning)), with a warning logged when it clamps: a sensor asking for more samples than the engine can run in one frame can never finish (and denoise) within its tick, and would deliver a partially accumulated — and therefore noisier — image every frame instead of a smaller, fully converged one. Measured on car pixels at 1080p, noise (in 8-bit levels) falls from about 5.7 at 8 samples/pixel to 3.7 at 64, at roughly 54, 54, 74 and 116 ms per tick for 8/16/32/64 samples/pixel respectively (color + instance sensors together); requesting a count above the pass cap measured about four times noisier than the same count kept under the cap.
 
 __Exposure.__ `exposure_mode` selects between `auto` (default) and `manual`. `auto` uses the auto exposure of the camera profile (`post_process_profile`), like `sensor.camera.rgb`, so the path-traced frames follow day and night like the RGB camera; only the upper end of its range is capped by the `carla.RTLens.MaxAutoExposureEV` console variable (EV100 `12` by default), so the path-traced view cannot meter the raw sun disk and go black. `manual` switches to the profile's physical camera exposure, deterministic from frame to frame. Use `manual` when the frame is composited against an external render (e.g. a `show_only_*` layer over an otherwise black background) and the content itself must not drive the histogram. In both modes `exposure_compensation` (in EV, `0.0` = no adjustment, negative darkens, positive brightens) is added to the profile's exposure bias.
 
@@ -715,7 +746,10 @@ Setting `carla.RTLens.SyncModeBlockingReadback 0` (server console) forces the as
 `manual_control.py` includes ready-made presets in its camera cycle (pinhole, Kannala-Brandt fisheye 150°, Brown-Conrady barrel), and `manual_control_rtlens.py` boots directly into the fisheye configuration.
 
 ![RTLens](img/ref_sensors/sensor_rt_lens.webp)
-<div class="img-caption">Ray-traced lens camera with a 150&deg; Kannala-Brandt fisheye lens.</div>
+<div class="img-caption">Ray-traced lens camera with a 150&deg; Kannala-Brandt fisheye lens, 32 samples per pixel, <code>Cinematic</code> profile.</div>
+
+![RTLensModels](img/ref_sensors/sensor_rt_lens_models.webp)
+<div class="img-caption">The same view through three lens models: pinhole (90&deg;), Kannala-Brandt fisheye (150&deg;, coefficients <code>0.03,-0.005,0,0</code>) and Brown-Conrady barrel (100&deg;, <code>-0.25,0.06,0,0,0</code>).</div>
 
 #### Ray-traced lens camera attributes
 
@@ -765,9 +799,6 @@ Setting `carla.RTLens.SyncModeBlockingReadback 0` (server console) forces the as
 * __Blueprint:__ sensor.camera.rt_lens_distance
 * __Output:__ [carla.DistanceImage](python_api.md#carla.DistanceImage) per step (unless `sensor_tick` says otherwise).
 
-!!! Warning
-    __TODO: this section needs a capture.__ The distance output is unillustrated; a frame beside the RGB one it matches would show what it returns.
-
 The geometric twin of [`sensor.camera.rt_lens`](#ray-traced-lens-camera): it shares the exact same lens attributes (`camera_model`, `distortion_coeffs`, `lut`, `fx`/`fy`/`cx`/`cy`, `theta_max_deg`, `fov`, `aperture_fstop`, `focus_distance_m`, `show_only_tags`, `shadow_catcher_tags`, `show_only_actor_ids`, `sensor_tick`, …) so a color/distance pair can be configured from the same dictionary and stay pixel-aligned, but it renders a single geometry AOV instead of a shaded image: for every pixel, the __Euclidean distance__, in meters, from the camera origin to the primary hit, measured along that pixel's (possibly heavily distorted) lens ray. This is the only meaningful "depth" for a non-pinhole lens, where a pinhole camera's planar view-space Z collapses to zero at 90° off axis.
 
 Depth of field is disabled for this sensor (`focus_distance_m`/`aperture_fstop` have no effect): a defocused primary ray would scatter its origin across the aperture and turn a distance measurement into an average over the circle of confusion. The AOV is exact by construction — one ray through the pixel centre, no anti-aliasing jitter, no temporal blending — so `samples_per_pixel` and `enable_denoiser` default to `1` and `False` and normally should not be changed: extra samples only cost time, and the denoiser must never touch metric data. Post-process attributes (`enable_postprocess_effects`, `post_process_profile`) are not present: this capture never goes through the post-process chain.
@@ -795,7 +826,7 @@ distance_sensor.listen(on_distance)
 ```
 
 ![RTLensDistance](img/ref_sensors/sensor_rt_lens_distance.webp)
-<div class="img-caption">Distance per pixel through the same 150&deg; lens, on a logarithmic colour scale up to 120 m; sky in black.</div>
+<div class="img-caption">Distance per pixel through the same 150&deg; lens and pose, on a logarithmic colour scale from red (near) to blue (120 m); sky in black.</div>
 
 #### Output attributes
 
@@ -815,17 +846,14 @@ distance_sensor.listen(on_distance)
 * __Blueprint:__ sensor.camera.rt_lens_instance
 * __Output:__ [carla.Image](python_api.md#carla.Image) per step (unless `sensor_tick` says otherwise).
 
-!!! Warning
-    __TODO: this section needs a capture.__ The instance output is unillustrated; a frame beside the RGB one it matches would show what it returns.
-
-The labelling twin of [`sensor.camera.rt_lens`](#ray-traced-lens-camera): same shared lens attribute surface as the distance camera above, but the geometry AOV it renders is the primary hit's CARLA tag rather than a distance. The output byte layout is identical to the [instance segmentation camera](#instance-segmentation-camera): red channel `R` carries the semantic label, and the green/blue channels carry the 16-bit instance id (`G` low byte, `B` high byte). The id is the __engine's internal actor unique id__ used to build the tag on the GPU, not the id returned by the Python `actor.id` property — treat it as an opaque per-instance key within one episode, not as a value to compare against `actor.id`.
+The labelling twin of [`sensor.camera.rt_lens`](#ray-traced-lens-camera): same shared lens attribute surface as the distance camera above, but the geometry AOV it renders is the primary hit's CARLA tag rather than a distance. The output byte layout is identical to the [instance segmentation camera](#instance-segmentation-camera): red channel `R` carries the semantic label, and the green/blue channels carry the 16-bit instance id (`G` low byte, `B` high byte). The id is the __engine's internal actor unique id__ used to build the tag on the GPU, not the id returned by the Python `actor.id` property — treat it as an opaque per-instance key within one episode, not as a value to compare against `actor.id`. Rays that hit nothing are tagged `Sky` (`11`) with id `0xFFFF`, the same bytes the raster cameras write for sky pixels.
 
 Depth of field is disabled (a defocused ray would blend two actors' ids into one pixel), and — like the distance camera — `samples_per_pixel`/`enable_denoiser` default to `1`/`False` (the AOV is an exact integer read off the primary hit, nothing for a denoiser to do) and post-process attributes are not present.
 
 Measured against the raster [instance segmentation camera](#instance-segmentation-camera) on the same view, per-pixel instance agreement is about 98%. The disagreements are concentrated on silhouette edges (anti-aliasing/coverage differences between the two renderers) and on windscreens and other translucent materials, where the path-traced AOV reports the surface *behind* the glass (the primary ray continues to its geometric hit) while the rasterizer reports the glass itself.
 
 ![RTLensInstance](img/ref_sensors/sensor_rt_lens_instance.webp)
-<div class="img-caption">Instance ids through the same 150&deg; lens, one random colour per instance.</div>
+<div class="img-caption">Instance ids through the same 150&deg; lens and pose, one colour per instance.</div>
 
 #### Output attributes
 
@@ -852,6 +880,8 @@ This sensor simulates a rotating LIDAR implemented using ray-casting that expose
 	*   The cosine between the angle of incidence and the normal of the surface hit.
 	*   Instance and semantic ground-truth. Basically the index of the CARLA object hit, and its semantic tag.
 *   The semantic LIDAR does not include neither intensity, drop-off nor noise model attributes.
+
+While no client listens to it and it is not enabled for ROS 2, the semantic LIDAR skips its ray casts. After a late `listen()` it delivers data from the next tick with the scan angle where it would have been; it draws no random numbers, so its data matches a sensor listened to from the start.
 
 The points are computed by adding a laser for each channel distributed in the vertical FOV. The rotation is simulated computing the horizontal angle that the LIDAR rotated in a frame. The point cloud is calculated by doing a ray-cast for each laser in every step.
 ```text
@@ -892,6 +922,9 @@ __2.__ Run the simulation using `python3 PythonAPI/util/config.py --fps 10`.
 | `lower_fov`        | float | -30.0 | Angle in degrees of the lowest laser.     |
 | `horizontal_fov`   | float | 360.0 | Horizontal field of view in degrees, 0 - 360. |
 | `sensor_tick`      | float | 0.0  | Simulation seconds between sensor captures (ticks).   |
+| `azimuth_direction` | str | counterclockwise | Same as for `sensor.lidar.ray_cast`. Applies to ROS 2 layouts with an `azimuth` field; this sensor's current ROS 2 layout has none, so it is accepted for consistency and has no effect yet. |
+| `azimuth_range_start` | float | -180.0 | Same as for `sensor.lidar.ray_cast` (see `azimuth_direction`). |
+| `azimuth_range_end` | float | 180.0 | Same as for `sensor.lidar.ray_cast` (see `azimuth_direction`). |
 
 
 
@@ -1246,6 +1279,20 @@ Triggering conditions according to ETSI standard:
 - Speed change > 5 m/s
 - Time elapsed > CAM Generation time (configurable)
 - Low Frequency Container Time Elapsed > 500 ms
+
+Values in the message returned by `get()` are ETSI integer codes, not SI units, each rounded to the field's unit. Speed, vehicle length and vehicle width above their field's range are sent as its out-of-range code.
+
+| Field | Unit |
+|-------|------|
+| Latitude, longitude | 0.1 microdegree |
+| Altitude | 0.01 m |
+| Heading | 0.1° from north, clockwise |
+| Speed | 0.01 m/s |
+| Longitudinal acceleration | 0.1 m/s² |
+| Yaw rate | 0.01°/s |
+| Vehicle length, vehicle width | 0.1 m (a 4.89 m car is sent as 49) |
+
+For an actor's exact size, read [`actor.bounding_box`](python_api.md#carla.Actor.bounding_box) rather than the CAM.
 
 For the CAM V2X sensor, additional blueprint attributes apply:
 

@@ -1,6 +1,6 @@
 # Content authoring - vehicle suspension
 
-Every wheel of a CARLA vehicle is a `UChaosVehicleWheel` asset with its own suspension, so a four-wheeled vehicle has four independent suspensions. This page covers what the parameters mean and how to set them in the editor, which is where a vehicle's permanent values live. To change them on a running vehicle instead, see [Changing the suspension at runtime](tuto_vehicle_physics.md#changing-the-suspension-at-runtime).
+Every wheel of a CARLA vehicle is a `UChaosVehicleWheel` asset with its own suspension, so a four-wheeled vehicle has four independent suspensions. This page covers what the parameters mean and how to set them in the editor, which is the only place they can be changed: a running vehicle reports them through its [physics control](tuto_vehicle_physics.md#changing-the-suspension) but does not take new values.
 
 - [__Wheel blueprints__](#wheel-blueprints)
 - [__Suspension parameters__](#suspension-parameters)
@@ -38,6 +38,9 @@ These are the properties under the __Suspension__ category of a wheel blueprint,
 | `Sweep Type` | `SimpleSweep` | Geometry the sweep tests against: `SimpleSweep` or `ComplexSweep`. |
 
 CARLA's vehicles override several of these. The Audi TT's front left wheel, for example, uses `Suspension Max Raise` and `Max Drop` of `7.5`, a `Suspension Damping Ratio` of `1.0`, and a `Spherecast` with `ComplexSweep`.
+
+!!! Important
+    For a new car, change `Sweep Shape` and `Sweep Type` from the defaults in the table to `Spherecast` and `ComplexSweep`. Some older CARLA vehicles still use `Raycast`, but `Raycast` can lose contact with the road at some spawn points. A car with a low body then settles on its chassis and does not move. Test the vehicle at every spawn point of a map, not just one.
 
 !!! Note
     A stiffer vehicle wants smaller `Suspension Max Raise` and `Max Drop` with a higher `Spring Rate` and `Damping Ratio`; a soft, off-road one wants the opposite. Raise `Rollbar Scaling` to keep a tall vehicle from leaning in corners.

@@ -60,6 +60,13 @@ namespace detail {
       return (_simulation_state & SimulationState::PendingLightUpdate)  != 0;
     }
 
+    /// Version of the set of static actors, which are not in this state (see
+    /// Episode::GetStaticActors). 0 until the first state arrives.
+    uint32_t GetStaticActorsVersion() const {
+      return static_cast<uint32_t>(_simulation_state) >>
+          sensor::s11n::EpisodeStateSerializer::static_actors_version_shift;
+    }
+
     bool ContainsActorSnapshot(ActorId actor_id) const {
       return _actors.find(actor_id) != _actors.end();
     }
@@ -74,6 +81,16 @@ namespace detail {
       std::optional<ActorSnapshot> state;
       CopyActorSnapshotIfPresent(id, state);
       return state;
+    }
+
+    /// State, elapsed time and frozen flag of a traffic light that is a
+    /// static actor; nothing for any other actor.
+    std::optional<sensor::data::TrafficLightDynamicState> GetTrafficLightState(ActorId id) const {
+      auto it = _traffic_lights.find(id);
+      if (it == _traffic_lights.end()) {
+        return std::nullopt;
+      }
+      return it->second;
     }
 
     auto GetActorIds() const {
@@ -110,9 +127,11 @@ namespace detail {
 
     geom::Vector3DInt _map_origin;
 
-    SimulationState _simulation_state;
+    SimulationState _simulation_state = SimulationState::None;
 
     std::unordered_map<ActorId, ActorSnapshot> _actors;
+
+    std::unordered_map<ActorId, sensor::data::TrafficLightDynamicState> _traffic_lights;
   };
 
 } // namespace detail

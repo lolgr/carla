@@ -6,6 +6,7 @@ Town11, Town12, Town13 and Town15 are too big to keep in memory at once. They ar
 - [__Setting the streaming distance__](#setting-the-streaming-distance)
 - [__Settings that no longer apply__](#settings-that-no-longer-apply)
 - [__Synchronous mode__](#synchronous-mode)
+- [__Pedestrian navigation__](#pedestrian-navigation)
 
 ---
 ## What loads, and around what
@@ -58,12 +59,24 @@ python3 PythonAPI/util/config.py --tile-stream-distance 1500 --actor-active-dist
 
 These belonged to the tiled maps of earlier releases. On World Partition maps the server retires the old large-map manager that implemented them:
 
-- __Dormant actors.__ No actor becomes dormant: `actor.is_dormant` is always `False`, and physics and rendering run for every actor whatever its distance to the ego. `actor_active_distance` has one effect left: when it is larger than `tile_stream_distance`, the server raises `tile_stream_distance` to match and logs `TileStreamingDistance will be increased`. Its default is 2000 m, so to stream less than 2000 m around the ego, lower `actor_active_distance` as well.
+- __`actor_active_distance`.__ Physics and rendering run for every actor whatever its distance to the ego. The setting has one effect left: when it is larger than `tile_stream_distance`, the server raises `tile_stream_distance` to match and logs `TileStreamingDistance will be increased`. Its default is 2000 m, so to stream less than 2000 m around the ego, lower `actor_active_distance` as well.
 - __`spectator_as_ego`.__ The spectator streams the map around itself in both cases.
-- __The Traffic Manager's dormant respawn__ ([`set_respawn_dormant_vehicles`](python_api.md#carla.TrafficManager.set_respawn_dormant_vehicles)) relies on dormant actors, so it has nothing to respawn on these maps.
 - __A single ego.__ There can be more than one: every actor with a `hero` or `ego_vehicle` role gets the ego radius.
 
 ---
 ## Synchronous mode
 
 Spawning loads the cells under the new actor in any mode, and a vehicle that drives keeps its cells loaded in synchronous mode too: on Town15, an ego on autopilot drove 3.8 km in synchronous mode (0.05 s steps) without losing the ground under it. Long jumps are different: a vehicle teleported 2 km away got none of its new cells in 600 synchronous ticks, while in asynchronous mode they loaded in about 10 s. To move an actor far away, spawn it again at the destination instead of teleporting it.
+
+---
+## Pedestrian navigation
+
+On the other maps, walkers navigate with a `.bin` navigation mesh that the client downloads and runs itself. World Partition maps that ship an engine navigation mesh, streamed in cells with the rest of the map, navigate __on the server__ instead: Town12, Town13 and Town15 ship one. The client asks the server when the map loads and picks the mode on its own, so the code is the same in both cases: [`get_random_location_from_navigation`](python_api.md#carla.World.get_random_location_from_navigation), the `controller.ai.walker` methods ([`start`](python_api.md#carla.WalkerAIController.start), [`go_to_location`](python_api.md#carla.WalkerAIController.go_to_location), [`set_max_speed`](python_api.md#carla.WalkerAIController.set_max_speed), [`stop`](python_api.md#carla.WalkerAIController.stop)), [`set_pedestrians_cross_factor`](python_api.md#carla.World.set_pedestrians_cross_factor) and [`set_pedestrians_seed`](python_api.md#carla.World.set_pedestrians_seed). These maps need no `.bin`, and a package that ships only the map navigates with it.
+
+What changes with the server doing the work:
+
+- __Walkers move without the client.__ They keep walking between client calls in asynchronous mode, where the client-side crowd only advances inside `world.wait_for_tick()`.
+- __The walker keeps its movement component.__ The client-side crowd turns it off and teleports the walkers it drives; on the server the movement component walks the walker. Both keep the walker's collision on, so LiDAR, radar and `world.cast_ray()` see it either way.
+- __Only the loaded part of the map has navigation.__ `get_random_location_from_navigation` samples the loaded navigation mesh, so the locations it returns are near a streaming source, and it returns `None` when nothing is loaded yet. To spread walkers across the map, raise `tile_stream_distance` before spawning the ego, or spawn the walkers where the cells are already loaded.
+- __Locations are checked before they are returned.__ `get_random_location_from_navigation` only returns a point when the cells around it are loaded and a walker fits there without touching static geometry, so it never returns the terrain under a building. It tries 32 points per call and returns `None` if none passes. A walker spawned inside a building or a wall, at a location from anywhere else, is refused with `Failed because collision at spawn position`.
+- __Manual control wins.__ [`apply_control`](python_api.md#carla.Walker.apply_control) on a walker that is navigating takes over from the navigation.
