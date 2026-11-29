@@ -88,7 +88,7 @@ set (
 
 set (
   CARLA_PYTHON_API_CMAKE_ARGS
-  "\t'-G${CMAKE_GENERATOR}'"
+  "\t'-G${CMAKE_GENERATOR}',\n\t'-DCMAKE_TRY_COMPILE_CONFIGURATION=Release'"
 )
 
 set (
@@ -191,3 +191,4 @@ add_dependencies (
   carla-python-api-install
   carla-python-api
 )
+

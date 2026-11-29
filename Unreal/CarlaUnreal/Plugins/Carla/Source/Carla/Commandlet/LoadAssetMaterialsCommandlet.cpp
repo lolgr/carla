@@ -35,10 +35,8 @@ ULoadAssetMaterialsCommandlet::ULoadAssetMaterialsCommandlet()
 
 #if WITH_EDITORONLY_DATA
 
-  static ConstructorHelpers::FObjectFinder<UBlueprint> RoadPainterBlueprint(TEXT(
-    "Blueprint'/Game/Carla/Blueprints/LevelDesign/RoadPainterPreset.RoadPainterPreset'"));
-
-  RoadPainterSubclass = (UClass*)RoadPainterBlueprint.Object->GeneratedClass;
+  // Project content is resolved in Main(), after commandlet class discovery.
+  RoadPainterSubclass = nullptr;
 
   // Dirt
   DecalNamesMap.Add("dirt1", "MaterialInstanceConstant'/Game/Carla/Static/Decals/Road/RoadDirt/DI_RoadDirt_01.DI_RoadDirt_01'");
@@ -447,6 +445,15 @@ FAssetsPaths ULoadAssetMaterialsCommandlet::GetAssetsPathFromPackage(const FStri
 
 int32 ULoadAssetMaterialsCommandlet::Main(const FString &Params)
 {
+  static ConstructorHelpers::FObjectFinder<UBlueprint> RoadPainterBlueprint(TEXT(
+    "Blueprint'/Game/Carla/Blueprints/LevelDesign/RoadPainterPreset.RoadPainterPreset'"));
+  if (!RoadPainterBlueprint.Succeeded() || !RoadPainterBlueprint.Object->GeneratedClass)
+  {
+    UE_LOG(LogTemp, Fatal, TEXT("Could not load RoadPainterPreset Blueprint from /Game/Carla/Blueprints/LevelDesign/RoadPainterPreset"));
+    return 1;
+  }
+  RoadPainterSubclass = RoadPainterBlueprint.Object->GeneratedClass;
+
   FPackageParams PackageParams = ParseParams(Params);
 
   // Get Props and Maps Path

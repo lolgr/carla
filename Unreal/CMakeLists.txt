@@ -294,22 +294,27 @@ set (
 )
 
 foreach (DEF_FILE ${CARLA_UNREAL_DEF_FILES})
-  list (
-    APPEND
-    CARLA_UNREAL_CONFIGURE_COMMANDS
-    COMMAND
-      ${CMAKE_COMMAND}
-    ARGS
-      -E create_symlink
-      ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE}
-      ${CARLA_UE_CARLA_PATH}/${DEF_FILE}
-    COMMAND
-      ${CMAKE_COMMAND}
-    ARGS
-      -E create_symlink
-      ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE}
-      ${CARLA_UE_CARLA_TOOLS_PATH}/${DEF_FILE}
-  )
+  if (WIN32)
+    # Windows requires Developer Mode or an elevated token to create symlinks.
+    # Copies keep ordinary Visual Studio builds working without that privilege.
+    list (
+      APPEND
+      CARLA_UNREAL_CONFIGURE_COMMANDS
+      COMMAND ${CMAKE_COMMAND} ARGS -E rm -f ${CARLA_UE_CARLA_PATH}/${DEF_FILE}
+      COMMAND ${CMAKE_COMMAND} ARGS -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE} ${CARLA_UE_CARLA_PATH}/${DEF_FILE}
+      COMMAND ${CMAKE_COMMAND} ARGS -E rm -f ${CARLA_UE_CARLA_TOOLS_PATH}/${DEF_FILE}
+      COMMAND ${CMAKE_COMMAND} ARGS -E copy_if_different ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE} ${CARLA_UE_CARLA_TOOLS_PATH}/${DEF_FILE}
+    )
+  else ()
+    list (
+      APPEND
+      CARLA_UNREAL_CONFIGURE_COMMANDS
+      COMMAND ${CMAKE_COMMAND}
+      ARGS -E create_symlink ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE} ${CARLA_UE_CARLA_PATH}/${DEF_FILE}
+      COMMAND ${CMAKE_COMMAND}
+      ARGS -E create_symlink ${CMAKE_CURRENT_BINARY_DIR}/${DEF_FILE} ${CARLA_UE_CARLA_TOOLS_PATH}/${DEF_FILE}
+    )
+  endif ()
 endforeach ()
 
 add_custom_command (
@@ -712,3 +717,4 @@ set_property (
   "${CARLA_BUILD_PATH}/Package"
   "${CARLA_BUILD_PATH}/PythonAPI/dist"
 )
+

@@ -35,6 +35,8 @@
 
 #### Ecosystem and integrations
 
+* Centered the Windows CARLA/Project AirSim follow views above the moving car and added an interactive variant with wandering pedestrians.
+* Fixed the CARLA/Project AirSim follow demo on Windows: it now converts the CARLA actor's metre-valued Unreal transform directly to NED, loads Project AirSim before spawning the CARLA physics actor, rejects any vehicle that leaves its driving surface, and drives Drone1 with bounded velocity commands plus car-velocity feed-forward.
 * Added a **choice of ROS 2 middleware**: the native connector sits behind a middleware abstraction supporting FastDDS, CycloneDDS and Zenoh, selected at launch with `--rmw=`. `--ros-domain-id=<N>` sets the domain id (falling back to `ROS_DOMAIN_ID`, then 0), and `ROS2TopicVisibility` sets whether sensor topics are exposed by default.
 * Added **stop-sign support and more reliable traffic-light lane linking** to the CARLA-Autoware map generator, plus a traffic-light state bridge for Autoware.
 * Added a **Scenic mode to the NuRec hybrid example** (`hybrid_run.py --scenic SCENARIO.scenic`), with five scenarios: highway cut-in, overtake, brake wave, urban stop-and-go and pull-out.

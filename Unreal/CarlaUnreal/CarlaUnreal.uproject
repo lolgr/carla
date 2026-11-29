@@ -26,6 +26,14 @@
 			"Enabled": true
 		},
 		{
+			"Name": "ProjectAirSim",
+			"Enabled": true
+		},
+		{
+			"Name": "CarlaProjectAirSim",
+			"Enabled": true
+		},
+		{
 			"Name": "RenderDocPlugin",
 			"Enabled": true
 		},
@@ -92,6 +100,10 @@
 		{
 			"Name": "DLSSRRDenoiser",
 			"Enabled": true
+		},
+		{
+			"Name": "MediaIOFramework",
+			"Enabled": false
 		}
 	],
 	"TargetPlatforms": [
